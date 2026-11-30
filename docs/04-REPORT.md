@@ -23,22 +23,20 @@ spent on application features would have been an hour not spent on the pipeline.
 The finished system:
 
 ```
-git push
-   │
-   ▼
-Jenkins ── checkout ─ lint ─ test ─ train + quality gate ─ build
-                                                          ─ push to Docker Hub
-                                                          ─ deploy to Kubernetes
-                                                          ─ smoke test
-   │
-   ▼
-Kubernetes (k3d) ── 2-6 replicas behind an ingress
-                  ── HPA on CPU
-                  ── signing key from HashiCorp Vault
-                  ── structured logs to ELK
-   │
-   ▼
-Kibana ── volume, decision split, latency
+  git push
+     |
+     v
+  Jenkins .... checkout -> lint -> test -> train + quality gate
+               -> build -> push to Docker Hub -> deploy -> smoke test
+     |
+     v
+  Kubernetes (k3d) .... 2-6 replicas behind an ingress
+                        HPA on CPU
+                        signing key from HashiCorp Vault
+                        structured logs to ELK
+     |
+     v
+  Kibana ............. volume, decision split, latency
 ```
 
 ![Jenkins pipeline stage view](images/jenkins-stages.png)
@@ -50,35 +48,35 @@ Kibana ── volume, decision split, latency
 ### 2.1 Runtime topology
 
 ```
-                    GitHub (public repository, protected main)
-                              │  poll every 2 min / webhook
-                              ▼
-        ┌──────────────────────────────────────────────┐
-        │  Jenkins — host, Docker Compose, port 8090   │
-        │  plugins baked in, jobs created from code    │
-        └───────────────┬──────────────────────────────┘
-                        │ docker build / docker push / kubectl set image
-                        ▼
-        ┌──────────────────────────────────────────────┐
-        │  Docker Hub  kaushalrajpuwar/fraudloop-scorer│
-        └───────────────┬──────────────────────────────┘
-                        │ image pull
-                        ▼
-   ┌──────────── k3d cluster "fraudloop" (2 nodes) ─────────────┐
-   │                                                            │
-   │  namespace fraudloop                                       │
-   │    Deployment scorer ×2 ── HPA 2→6 ── Ingress              │
-   │         │    rolling update, maxUnavailable 0, PDB         │
-   │         └── startup: reads signing key from Vault          │
-   │                                                            │
-   │  namespace vault                                           │
-   │    Vault (dev mode) ── read-only policy ── scoped token    │
-   │                                                            │
-   │  namespace logging                                         │
-   │    Logstash ──▶ Elasticsearch ──▶ Kibana                   │
-   │        ▲                                                   │
-   │        └── the app writes newline-delimited JSON on :5000  │
-   └────────────────────────────────────────────────────────────┘
+  GitHub (public repo, protected main)
+     |  poll every 2 min / webhook
+     v
+  +------------------------------------------------------+
+  |  Jenkins - host, Docker Compose, port 8090           |
+  |  plugins baked in, jobs created from code            |
+  +----------------------+-------------------------------+
+                         | docker build / push / kubectl set image
+                         v
+  +------------------------------------------------------+
+  |  Docker Hub   kaushalrajpuwar/fraudloop-scorer       |
+  +----------------------+-------------------------------+
+                         | image pull
+                         v
+  +=========== k3d cluster "fraudloop" (2 nodes) ==========+
+  |                                                       |
+  |  namespace fraudloop                                  |
+  |    Deployment scorer x2 --- HPA 2->6 --- Ingress      |
+  |         |  rolling update, maxUnavailable 0, PDB      |
+  |         +-- startup: reads signing key from Vault     |
+  |                                                       |
+  |  namespace vault                                      |
+  |    Vault (dev mode) --- read-only policy --- token    |
+  |                                                       |
+  |  namespace logging                                    |
+  |    Logstash ---> Elasticsearch ---> Kibana            |
+  |        ^                                              |
+  |        +-- app writes JSON lines on :5000             |
+  +=======================================================+
 ```
 
 ### 2.2 Why Jenkins runs outside the cluster
