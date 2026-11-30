@@ -152,28 +152,32 @@ are expected to finish.
 | Container image | Working | builds to 546 MB, runs non-root, healthcheck passes |
 | Kubernetes manifests | Working | deployed and serving on `fraudloop.localhost:8080` |
 | Ansible playbook | Working | full from-scratch run: 28 tasks, 0 failures |
-| ELK stack | Working | 26k+ documents indexed, Kibana dashboard provisioned |
+| ELK stack | Working | logs indexed; index template pins aggregatable field types |
 | Vault integration | Working | app reports `source: vault` with a scoped token |
 | HPA | Working | scales 2 → 6 under load, back down after |
 | Zero-downtime rollout | Working | 5,600/5,600 requests during a rolling restart |
 | Drift detection | Working | clean data exits 0, drifted data exits 2 |
-| Jenkins **image and pipeline definition** | Written | `jenkins/Jenkinsfile` exists and is syntactically valid |
+| **Docker Hub push** | Working | image pushed and pulled back by the cluster |
+| **Jenkins configuration** | Working | admin, credential and both jobs created from code on first boot |
+| **The pipeline itself** | **Green end to end** | build #3: all nine stages, deploy set the image, smoke test passed |
 
-### NOT done — this is your work
+### Still to do
 
 | Item | Why it matters | Where |
 |---|---|---|
-| **Jenkins is unconfigured** | No jobs, no credentials, setup wizard not completed. **The pipeline has never actually run.** | Part 7 |
-| **Docker Hub push is untested** | The image was loaded into the cluster with `k3d image import`, never pushed to a registry | Part 6 |
-| **GitHub webhook** | Not configured; the pipeline relies on SCM polling | Part 7.6 |
-| **Kibana dashboard not visually checked** | Objects exist; nobody has looked at the rendered panels | Part 8 |
+| **Kibana panels not visually confirmed** | The saved objects import and the fields now aggregate, but nobody has looked at the rendered dashboard | Part 8 |
+| **GitHub webhook** | Optional; the pipeline polls SCM every two minutes instead | Part 7.6 |
 | **Report (4–6 pages)** | A graded deliverable | — |
 | **Screen recording** | Backup for the live demo | — |
 | **Contribution statement** | Signed by both members | — |
 
-**The single most important gap is Jenkins.** Everything else in the pipeline
-has been proven by hand; the automated path has not. Until a green build exists,
-the 20-mark "working project" criterion is unproven.
+The pipeline has now executed successfully at least once. That is the
+difference between "we built a pipeline" and "the pipeline works", and it is
+what the 20-mark criterion measures.
+
+Do not assume every build is green, though. Five runs produced three genuine
+pipeline bugs and one network flake before the first success; all four are
+listed with their symptoms in Part 7.8.
 
 ---
 
@@ -636,69 +640,102 @@ docker push <you>/fraudloop-scorer:latest
 
 # Part 7 — Configure Jenkins
 
-## 7.1 Unlock
+Good news: **there is almost nothing to click.** Jenkins is configured from code
+on first boot. A previous version of this guide walked through the setup wizard,
+the plugins page, the credentials page, and two job-creation forms. None of that
+is needed any more.
+
+## 7.1 What configures itself
+
+On first boot, `compose/init.groovy.d/` runs three scripts:
+
+| Script | Creates |
+|---|---|
+| `01-security.groovy` | the admin account, and turns on security |
+| `02-credentials.groovy` | the `dockerhub` credential, from `compose/.env` |
+| `03-jobs.groovy` | the `fraudloop` and `fraudloop-drift` pipeline jobs |
+
+Plugins are baked into the image with `jenkins-plugin-cli`, not installed
+through the UI: workflow-aggregator, git, credentials, credentials-binding,
+pipeline-stage-view, timestamper, ansicolor.
+
+## 7.2 The one file you must create
+
+`compose/.env` is gitignored, so it is not in the repository. Create it:
 
 ```bash
-docker exec fraudloop-jenkins cat /var/jenkins_home/secrets/initialAdminPassword
+cp compose/.env.example compose/.env
 ```
 
-Open http://localhost:8090 and paste it.
+Then edit it:
 
-## 7.2 Install plugins
+```ini
+JENKINS_ADMIN_USER=admin
+JENKINS_ADMIN_PASSWORD=<pick something>
+DOCKERHUB_USER=<your docker hub username>
+DOCKERHUB_TOKEN=<the access token from Part 6>
+FRAUDLOOP_REPO=https://github.com/KaushalrajPuwar/fraudloop.git
+```
 
-Choose **Install suggested plugins** and wait. Create the admin user when
-prompted — any username and password, this is a local instance.
+**If you skip this, Jenkins still boots but has no Docker Hub credential** and
+the push stage will fail. Check the bootstrap log to confirm:
 
-## 7.3 Add the Docker Hub credential
+```bash
+docker logs fraudloop-jenkins 2>&1 | grep FRAUDLOOP
+```
 
-**Manage Jenkins → Credentials → System → Global credentials (unrestricted) →
-Add Credentials**
+Success looks like:
 
-| Field | Value |
-|---|---|
-| Kind | Username with password |
-| Scope | Global |
-| Username | your Docker Hub username |
-| Password | the token from 6.1 |
-| **ID** | **`dockerhub`** |
-| Description | Docker Hub push token |
+```
+FRAUDLOOP: created admin user admin
+FRAUDLOOP: dockerhub credential created for <your-user>
+FRAUDLOOP: job fraudloop -> jenkins/Jenkinsfile
+FRAUDLOOP: job fraudloop-drift -> jenkins/Jenkinsfile.drift
+```
 
-**The ID must be exactly `dockerhub`.** The Jenkinsfile references it by name.
+## 7.3 Verify
 
-## 7.4 Create the delivery job
+```bash
+curl -s -u admin:<password> http://127.0.0.1:8090/api/json \
+  | python3 -c "import json,sys; print([j['name'] for j in json.load(sys.stdin)['jobs']])"
+```
 
-**New Item → Pipeline → name it `fraudloop` → OK**
+**Success looks like:** `['fraudloop', 'fraudloop-drift']`
 
-| Field | Value |
-|---|---|
-| Description | FraudLoop delivery pipeline |
-| Pipeline → Definition | Pipeline script from SCM |
-| SCM | Git |
-| Repository URL | `https://github.com/KaushalrajPuwar/fraudloop.git` |
-| Branch Specifier | `*/main` |
-| Script Path | `jenkins/Jenkinsfile` |
+Then open http://127.0.0.1:8090 and log in with the credentials from `.env`.
 
-Save.
+## 7.4 Changing the configuration later
 
-## 7.5 Create the drift job
+Edit `compose/.env`, then recreate the container so the scripts run again:
 
-**New Item → Pipeline → name it `fraudloop-drift` → OK**
+```bash
+cd compose && docker compose up -d --force-recreate
+```
 
-Same fields, except **Script Path** is `jenkins/Jenkinsfile.drift`.
+The scripts are idempotent — they update rather than duplicate.
 
-It carries its own `cron('H/30 * * * *')` trigger, so it starts running on its
-own once saved.
+To change the *job definitions* (repository URL, script path), edit
+`compose/init.groovy.d/03-jobs.groovy` and force-recreate.
 
-> The drift job calls `build job: 'fraudloop'`. That name must match the
-> delivery job exactly or drift detection will silently do nothing.
+## 7.5 Starting from a clean slate
+
+If Jenkins gets into a bad state, delete its volume and let the scripts rebuild
+it:
+
+```bash
+cd compose && docker compose down -v && docker compose up -d --build
+```
+
+That wipes jobs, credentials, and build history. Everything comes back from the
+scripts in under two minutes.
 
 ## 7.6 Triggering on push
 
-The delivery pipeline already polls SCM every two minutes, so a push starts a
-build with no extra setup.
+The delivery pipeline polls SCM every two minutes, so a push starts a build with
+no extra setup.
 
 To use a real GitHub webhook — the mechanism the course PDF names — expose your
-local Jenkins to GitHub:
+local Jenkins:
 
 ```bash
 gh auth login
@@ -711,21 +748,34 @@ block from `jenkins/Jenkinsfile` to avoid duplicate builds.
 
 ## 7.7 Run it
 
-Click **Build Now** on `fraudloop`.
+Click **Build Now** on `fraudloop`, or push a commit and wait for the poll.
 
-| Stage | Expected |
-|---|---|
-| Checkout | commit hash printed |
-| CI image | `fraudloop-ci:latest` built |
-| Lint | `All checks passed!` |
-| Test | `14 passed` |
-| Train and quality gate | `PR-AUC 0.72...`, `quality gate passed` |
-| Build image | two tags |
-| Push to Docker Hub | both tags pushed |
-| Deploy to Kubernetes | `successfully rolled out` |
-| Smoke test | `{"status":"ready",...}` |
+| Stage | Expected | Typical time |
+|---|---|---|
+| Checkout | commit hash printed | 1s |
+| CI image | `fraudloop-ci:latest` built | 16s |
+| Lint | `All checks passed!` | 2s |
+| Test | `14 passed` | 8s |
+| Train and quality gate | `PR-AUC 0.72...`, `quality gate passed` | 5s |
+| Build image | two tags | 1m30s |
+| Push to Docker Hub | both tags pushed | 1m30s |
+| Deploy to Kubernetes | `successfully rolled out` | 1m–5m |
+| Smoke test | `{"status":"ready",...}` | 2s |
 
----
+**Whole run: about 5 minutes.** If the HPA has scaled the deployment up, Deploy
+is the long stage — it replaces replicas one at a time.
+
+## 7.8 Four failures we already hit and fixed
+
+If you see one of these, the cause is known:
+
+| Symptom | Cause | Status |
+|---|---|---|
+| `ruff`: *No such file or directory*` for app/ml/tests | `docker run -v "$PWD"` refers to a path that only exists inside Jenkins | fixed — mounts the workspace volume |
+| `deployments.apps "scorer" not found` | the app was never applied to a fresh cluster | not a bug — run `kubectl apply -f k8s/` once (Part 5.4) |
+| `error: timed out waiting for the condition` at Deploy | rollout outlived the timeout at six replicas | fixed — timeout raised to 600s |
+| `Connection refused` at Smoke test | exec'd into a pod that was already terminating | fixed — picks a Ready pod and retries |
+| `Could not find a version that satisfies ... (from versions: none)` | pip could not reach PyPI | mitigated — 60s timeout and 5 retries |
 
 # Part 8 — Kibana
 
