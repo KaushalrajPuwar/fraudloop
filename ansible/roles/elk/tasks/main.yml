@@ -26,6 +26,42 @@
   retries: 60
   delay: 5
 
+- name: Find the Elasticsearch pod
+  kubernetes.core.k8s_info:
+    kind: Pod
+    namespace: "{{ elk_namespace }}"
+    label_selectors:
+      - app=elasticsearch
+  register: es_pods
+  until:
+    - es_pods.resources | length > 0
+    - es_pods.resources[0].status.phase == "Running"
+  retries: 30
+  delay: 3
+
+# Without this, Logstash's dynamic mapping makes every string field text,
+# and terms aggregations fail with 'Fielddata is disabled'. Two of the three
+# Kibana panels group by decision, so they would render empty.
+- name: Copy the index template into the Elasticsearch pod
+  ansible.builtin.command:
+    cmd: >-
+      kubectl -n {{ elk_namespace }} cp
+      {{ role_path }}/files/index-template.json
+      {{ es_pods.resources[0].metadata.name }}:/tmp/index-template.json
+  changed_when: false
+
+- name: Install the index template
+  kubernetes.core.k8s_exec:
+    namespace: "{{ elk_namespace }}"
+    pod: "{{ es_pods.resources[0].metadata.name }}"
+    command: >-
+      curl -sS -X PUT http://127.0.0.1:9200/_index_template/fraudloop
+      -H 'Content-Type: application/json'
+      --data-binary @/tmp/index-template.json
+  register: template_result
+  changed_when: false
+  failed_when: "'acknowledged' not in template_result.stdout"
+
 - name: Wait for Logstash to become ready
   kubernetes.core.k8s_info:
     kind: Deployment
@@ -52,4 +88,4 @@
 
 - name: Report the logging stack
   ansible.builtin.debug:
-    msg: "ELK is ready in namespace {{ elk_namespace }}"
+    msg: "ELK is ready in {{ elk_namespace }} with the fraudloop index template installed"
