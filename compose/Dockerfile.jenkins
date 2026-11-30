@@ -1,5 +1,8 @@
 # Jenkins with the Docker CLI and kubectl, so the pipeline can build images
 # and talk to the cluster without needing a separate agent.
+#
+# Plugins are baked in rather than installed through the UI, so a fresh volume
+# comes up with everything the pipelines need.
 FROM jenkins/jenkins:lts-jdk21
 
 USER root
@@ -17,5 +20,15 @@ RUN apt-get update \
  && chmod +x /usr/local/bin/kubectl \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/*
+
+# Nothing here should be installed by hand through the UI.
+RUN jenkins-plugin-cli --plugins \
+      workflow-aggregator \
+      git \
+      credentials \
+      credentials-binding \
+      pipeline-stage-view \
+      timestamper \
+      ansicolor
 
 USER jenkins

@@ -27,4 +27,5 @@ reports/
 .vscode/
 kubeconfig*
 compose/kubeconfig.jenkins
+compose/.env
 *.log
