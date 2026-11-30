@@ -779,8 +779,11 @@ If you see one of these, the cause is known:
 
 # Part 8 — Kibana
 
-Kibana is where the logs live. It is a cluster service, so you need a
-port-forward.
+Kibana is where the logs live. It is a cluster service, so it needs a
+port-forward, and the dashboard objects have to be created through its API
+because Kibana has no declarative config file.
+
+## 8.1 Provision the dashboard
 
 ```bash
 # terminal 1 — leave this running
@@ -793,10 +796,29 @@ source .venv/bin/activate
 python scripts/kibana_setup.py --url http://localhost:5601
 ```
 
-**Success looks like:** five `ok` lines — index pattern, three Lens panels, the
-dashboard.
+**Success looks like:** five `ok` lines.
 
-Open http://localhost:5601/app/dashboards#/view/fl-dashboard
+```
+  ok    index-pattern/fl-logs
+  ok    visualization/fl-traffic
+  ok    visualization/fl-decisions
+  ok    visualization/fl-latency
+  ok    dashboard/fl-dashboard
+
+dashboard ready: http://localhost:5601/app/dashboards#/view/fl-dashboard
+```
+
+Open that URL.
+
+## 8.2 What the three panels show
+
+| Panel | Type | Shows |
+|---|---|---|
+| **Scored transactions over time** | histogram | volume of `POST /score` calls per 30s bucket |
+| **Decision split** | donut | share of BLOCK vs ALLOW — should settle near 2% BLOCK |
+| **Average scoring latency** | metric | mean `latency_ms` |
+
+All three filter to `message:scored`, so they ignore startup and request logs.
 
 **Generate traffic first**, or the panels are empty:
 
@@ -804,7 +826,32 @@ Open http://localhost:5601/app/dashboards#/view/fl-dashboard
 python scripts/loadgen.py --url http://fraudloop.localhost:8080 --rate 20 --duration 20
 ```
 
-Set the time range to **Last 15 minutes**.
+Set the time range to **Last 30 minutes**.
+
+The BLOCK slice on the donut is a useful sanity check: if it reads 2%, the
+model and its threshold are behaving. If it reads 0% or 40%, something is off —
+see Part 9.4 for the threshold explanation.
+
+## 8.3 Why the script recreates everything
+
+It deletes the index pattern and the three panels before creating them. That is
+deliberate: an existing index pattern keeps a cached field list, so overwriting
+it in place would not pick up a change in the Elasticsearch mapping. Re-running
+the script is safe and is the fix when a panel shows stale data.
+
+## 8.4 Failures we already hit
+
+If you are modifying these panels, these are the traps:
+
+| Symptom | Cause |
+|---|---|
+| `Fielddata is disabled on [decision]` from Elasticsearch | the field was dynamically mapped as `text`; the index template in Part 5 fixes it |
+| `Provided column name or index is invalid: decision` | Lens panels hand-written against its internal `state` schema. Use classic `visState` panels instead — that is what the script does now |
+| A panel saves fine but renders blank | same cause: the saved object was accepted but the renderer could not resolve its columns |
+
+**The general lesson:** the Lens format is undocumented and version-specific.
+The classic visualization format (`visState` plus `aggs`) is a public API and
+is what `scripts/kibana_setup.py` uses.
 
 ---
 
