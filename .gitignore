@@ -18,6 +18,8 @@ reports/
 # --- Local / secrets ---
 .env
 .env.*
+!.env.example
+!compose/.env.example
 *.pem
 *.key
 
