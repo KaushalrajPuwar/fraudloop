@@ -28,6 +28,11 @@ pipeline {
         NAMESPACE    = 'fraudloop'
         DOCKER_CREDS = 'dockerhub'
         MIN_PR_AUC   = '0.60'
+        // Jenkins runs in a container and drives the host's Docker daemon, so a
+        // `-v $PWD` bind mount would refer to a path that only exists inside
+        // this container. Mounting the workspace's named volume instead works
+        // because the daemon already owns that volume.
+        JENKINS_HOME_VOLUME = 'fraudloop_jenkins_home'
     }
 
     stages {
@@ -39,7 +44,10 @@ pipeline {
                         returnStdout: true,
                         script: 'git rev-parse --short HEAD'
                     ).trim()
-                    echo "Building ${env.GIT_SHA}"
+                    // Where this workspace sits once the volume is mounted in a
+                    // sibling container.
+                    env.SRC = env.WORKSPACE.replace('/var/jenkins_home', '/jenkins_home')
+                    echo "Building ${env.GIT_SHA} from ${env.SRC}"
                 }
             }
         }
@@ -52,20 +60,32 @@ pipeline {
 
         stage('Lint') {
             steps {
-                sh 'docker run --rm -v "$PWD":/src -w /src $CI_IMAGE ruff check app ml tests'
+                sh '''
+                    docker run --rm \
+                        -v "$JENKINS_HOME_VOLUME":/jenkins_home \
+                        -w "$SRC" \
+                        $CI_IMAGE ruff check app ml tests
+                '''
             }
         }
 
         stage('Test') {
             steps {
-                sh 'docker run --rm -v "$PWD":/src -w /src $CI_IMAGE pytest -q'
+                sh '''
+                    docker run --rm \
+                        -v "$JENKINS_HOME_VOLUME":/jenkins_home \
+                        -w "$SRC" \
+                        $CI_IMAGE pytest -q
+                '''
             }
         }
 
         stage('Train and quality gate') {
             steps {
                 sh '''
-                    docker run --rm -v "$PWD":/src -w /src \
+                    docker run --rm \
+                        -v "$JENKINS_HOME_VOLUME":/jenkins_home \
+                        -w "$SRC" \
                         -e BUILD_NUMBER="$BUILD_NUMBER" \
                         -e MIN_PR_AUC="$MIN_PR_AUC" \
                         $CI_IMAGE python ml/train.py
