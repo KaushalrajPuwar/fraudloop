@@ -3,8 +3,12 @@
 # ---------- build stage: resolve dependencies once ----------
 FROM python:3.12-slim AS builder
 
+# A build that fails because PyPI hiccuped is a false negative, so give pip
+# room to retry before giving up.
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DEFAULT_TIMEOUT=60 \
+    PIP_RETRIES=5
 
 WORKDIR /build
 COPY requirements.txt .
