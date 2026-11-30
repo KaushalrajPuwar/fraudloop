@@ -1,0 +1,26 @@
+{
+  "index_patterns": ["fraudloop-*"],
+  "priority": 200,
+  "template": {
+    "mappings": {
+      "properties": {
+        "ts":            { "type": "date" },
+        "decision":      { "type": "keyword" },
+        "message":       { "type": "keyword" },
+        "level":         { "type": "keyword" },
+        "logger":        { "type": "keyword" },
+        "method":        { "type": "keyword" },
+        "path":          { "type": "keyword" },
+        "service_version": { "type": "keyword" },
+        "model_version": { "type": "keyword" },
+        "txn_id":        { "type": "keyword" },
+        "pipeline":      { "type": "keyword" },
+        "source":        { "type": "keyword" },
+        "signature":     { "type": "keyword" },
+        "score":         { "type": "float" },
+        "latency_ms":    { "type": "float" },
+        "amount":        { "type": "float" }
+      }
+    }
+  }
+}
