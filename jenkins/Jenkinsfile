@@ -127,7 +127,10 @@ pipeline {
                 sh '''
                     kubectl -n "$NAMESPACE" set image deployment/scorer \
                         scorer="$IMAGE_NAME:$GIT_SHA"
-                    kubectl -n "$NAMESPACE" rollout status deployment/scorer --timeout=240s
+                    # The HPA can have the deployment at six replicas, and with
+                    # maxSurge 1 they are replaced one at a time, so a rollout
+                    # can legitimately take several minutes.
+                    kubectl -n "$NAMESPACE" rollout status deployment/scorer --timeout=600s
                 '''
             }
         }
