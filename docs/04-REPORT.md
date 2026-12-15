@@ -1,9 +1,18 @@
-# FraudLoop — Final Report
-
-**CSE 816 Software Production Engineering · Capstone Project**
-**Kaushalraj Puwar · Harsh Gupta**
-
----
+<header class="header-card">
+<div class="header-card-top">
+<div>
+<h1 class="report-title">FraudLoop</h1>
+<p class="report-subtitle">Final Report · Capstone Project</p>
+</div>
+<span class="doc-type-chip">CSE 816</span>
+</div>
+<div class="meta-grid">
+<div class="meta-row"><span class="meta-label">Team</span><span class="meta-value"><strong>ChaasBetterThanLassi</strong></span></div>
+<div class="meta-row"><span class="meta-label">Course</span><span class="meta-value">CSE 816 Software Production Engineering</span></div>
+<div class="meta-row"><span class="meta-label">Authors</span><span class="meta-value">Kaushalraj Puwar <span class="meta-id">(IMT2023063)</span><br>Harsh Gupta <span class="meta-id">(IMT2023121)</span></span></div>
+<div class="meta-row"><span class="meta-label">Repository</span><span class="meta-value"><a href="https://github.com/KaushalrajPuwar/fraudloop">https://github.com/KaushalrajPuwar/fraudloop</a></span></div>
+</div>
+</header>
 
 ## 1. What we built
 
