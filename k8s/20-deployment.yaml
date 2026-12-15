@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: scorer
-          image: docker.io/kaushalrajpuwar/fraudloop-scorer:latest
+          image: docker.io/reverent/fraudloop-scorer:latest
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

@@ -23,7 +23,7 @@ pipeline {
 
     environment {
         APP_VERSION  = '0.1.0'
-        IMAGE_NAME   = 'docker.io/kaushalrajpuwar/fraudloop-scorer'
+        IMAGE_NAME   = 'docker.io/reverent/fraudloop-scorer'
         CI_IMAGE     = 'fraudloop-ci:latest'
         NAMESPACE    = 'fraudloop'
         DOCKER_CREDS = 'dockerhub'

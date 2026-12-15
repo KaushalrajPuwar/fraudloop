@@ -55,8 +55,8 @@ ansible-playbook ansible/site.yml
 
 # Train, build, deploy
 python ml/train.py
-docker build -f docker/Dockerfile -t kaushalrajpuwar/fraudloop-scorer:latest .
-docker push kaushalrajpuwar/fraudloop-scorer:latest
+docker build -f docker/Dockerfile -t reverent/fraudloop-scorer:latest .
+docker push reverent/fraudloop-scorer:latest
 kubectl apply -f k8s/
 kubectl -n fraudloop rollout status deployment/scorer
 ```
