@@ -13,7 +13,9 @@ A compact fraud-scoring service built to demonstrate an end-to-end DevOps workfl
 ![Kubernetes](https://img.shields.io/badge/Runtime-Kubernetes-326CE5?style=flat-square&logo=kubernetes&logoColor=white)
 ![Ansible](https://img.shields.io/badge/Provisioning-Ansible-EE0000?style=flat-square&logo=ansible&logoColor=white)
 
-**[Setup guide](docs/SETUP-GUIDE.md) · [Project report](docs/Report.pdf) · [Architecture](#architecture) · [Quick start](#quick-start) · [Team](#team)**
+[![Docker Hub](https://img.shields.io/badge/Docker%20Hub-fraudloop--scorer-2496ED?style=flat-square&logo=docker&logoColor=white)](https://hub.docker.com/r/kaushalrajpuwar/fraudloop-scorer)
+
+**[Container image](https://hub.docker.com/r/kaushalrajpuwar/fraudloop-scorer) · [Setup guide](docs/SETUP-GUIDE.md) · [Project report](docs/Report.pdf) · [Architecture](#architecture) · [Quick start](#quick-start) · [Team](#team)**
 
 </div>
 
