@@ -23,7 +23,7 @@ specs.each { spec ->
 
     def scm = new GitSCM(
         GitSCM.createRepoList(repoUrl, null),
-        [new BranchSpec('*/main')],
+        [new BranchSpec('*/reverent')],
         false, [], null, null, []
     )
     def definition = new CpsScmFlowDefinition(scm, spec.script)
